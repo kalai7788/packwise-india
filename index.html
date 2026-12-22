@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Packwise | Which pack costs less?</title><style>
+:root{--bg:#f2f5ec;--ink:#153e31;--accent:#187252}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{width:min(1060px,92%);margin:auto;padding:28px 0}
+header,footer,.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #0002;padding-bottom:20px}
+header b{font-size:21px;letter-spacing:-.7px}
+header b:before{content:'◆';color:var(--accent);margin-right:10px}
+small,footer{font-size:13px}
+h1{font-size:clamp(34px,5vw,60px);line-height:1.12;letter-spacing:-.045em;margin:42px 0 12px}
+p{margin:0 0 22px}
+article{display:grid;grid-template-columns:1.15fr 1fr;gap:22px;margin:32px 0}
+section,aside{padding:clamp(18px,3vw,34px);border-radius:22px;background:white;box-shadow:0 5px 22px #00000007;min-width:0}
+aside{background:var(--ink);color:white}
+h2{font-size:21px;margin:0 0 18px}
+input,select,textarea,button{border:1px solid #0003;border-radius:10px;font:inherit;background:white;color:var(--ink);padding:11px;width:100%;min-width:0}
+button{cursor:pointer;background:var(--accent);color:white;font-weight:650;border:none;width:auto;padding:12px 18px}
+button:hover{filter:brightness(.9)}
+button:disabled{opacity:.5;cursor:default}
+button.alt{background:var(--bg);color:var(--ink)}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:16px}
+label>*{margin-top:6px;font-weight:400;font-size:16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+output{display:block;overflow-wrap:anywhere}
+strong{display:block;font-size:36px;line-height:1.25;margin:12px 0}
+footer{border-top:1px solid #0002;padding-top:18px}
+a{color:inherit}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #edab32;outline-offset:2px}
+@media(max-width:750px){article{grid-template-columns:1fr}h1{margin-top:26px}main{padding:18px 0}article{margin:20px 0}}
+</style></head>
+<body><main><header><b>Packwise</b><small>Works offline · No account needed</small></header>
+<h1>Which pack costs less?</h1><p>Compare grocery packs and combo offers by price per kg, litre or piece in Indian rupees. Works offline.</p>
+<article><section><div class="line"><h2>Compare packs</h2><button class="alt" id="reset">Reset example</button></div>
+<label>Compare by<select id="kind"><option>Weight</option><option>Volume</option><option>Pieces</option></select></label>
+<div id="rows"></div><button id="add">+ Add pack</button></section>
+<aside><h2>Best value</h2><output id="result" aria-live="polite"></output><small>Use the total price after discounts and the quantity of a single pack. Compare similar products.</small></aside>
+<style>.pack{border-top:1px solid #0002;padding:15px 0}.pack .line{margin-bottom:10px}.pack button{padding:6px 12px}.bar{height:8px;background:#ffffff22;border-radius:8px;margin:6px 0 18px}.bar i{display:block;height:100%;background:#b6e781;border-radius:8px}</style></article><footer>Built by Kalaiyarasu <a href="https://github.com/kalai7788">GitHub ↗</a></footer></main><script>
+'use strict';
+const $ = id => document.getElementById(id);
+const units = [[['g',.001],['kg',1]],[['ml',.001],['L',1]],[['piece',1]]];
+const money = n => n.toLocaleString('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:4});
+function add(price='',qty='',num=1){
+  const div=document.createElement('div');
+  div.className='pack';
+  div.innerHTML='<div class="line"><b></b><button class="alt">Remove</button></div><div class="pair"><label>Total price ₹<input type="number" min="0.01" step="any"></label><label>Pack count<input type="number" min="1"></label><label>Size per pack<input type="number" min="0" step="any"></label><label>Unit<select></select></label></div>';
+  const fields=div.querySelectorAll('input');
+  [price,num,qty].forEach((x,i)=>fields[i].value=x);
+  units[$('kind').selectedIndex].forEach(([name,n])=>div.querySelector('select').add(new Option(name,n)));
+  div.querySelector('button').onclick=()=>{div.remove();render()};
+  $('rows').append(div);
+  render();
+}
+function render(){
+  const rows=[...$('rows').children], out=$('result');
+  const kind=$('kind').selectedIndex;
+  const list=rows.map((row,i)=>{
+    const name='Pack '+String.fromCharCode(65+i);
+    row.querySelector('b').textContent=name;
+    row.querySelector('button').disabled=rows.length<=2;
+    const [price,count,size,scale]=[...row.querySelectorAll('input,select')].map(e=>Number(e.value));
+    const cost=price/(count*size*scale);
+    return {name,cost,valid:price>0&&count>0&&Number.isInteger(count)&&size>0&&(kind!==2||Number.isInteger(size))&&Number.isFinite(cost)&&cost>0};
+  });
+  $('add').disabled=rows.length>=6;
+  if(list.length<2||list.some(x=>!x.valid)){
+    out.textContent='Enter positive prices and sizes. Counts and pieces must be whole numbers.';return;
+  }
+  list.sort((a,b)=>a.cost-b.cost);
+  const best=list[0].cost, max=list.at(-1).cost, unit=['kg','L','piece'][kind];
+  const names=list.filter(x=>Math.abs(x.cost-best)<=best*1e-10).map(x=>x.name);
+  out.innerHTML='<strong>'+names.join(' & ')+'</strong><p>'+money(best)+' / '+unit+'</p><p>'+(names.length===list.length?'All packs cost the same per unit.':((1-best/max)*100).toFixed(1)+'% cheaper per unit than '+list.at(-1).name)+'</p>'+
+  list.map(x=>'<div class="line">'+x.name+'<b>'+money(x.cost)+' / '+unit+'</b></div><div class="bar"><i style="width:'+100*x.cost/max+'%"></i></div>').join('');
+}
+function reset(){
+  $('rows').replaceChildren();
+  if($('kind').selectedIndex===2){add(60,6);add(110,12)}
+  else {add(95,500);add(180,1000)}
+}
+$('rows').oninput=render;
+$('kind').onchange=reset;
+$('reset').onclick=reset;
+$('add').onclick=()=>add();
+reset();
+</script></body></html>
